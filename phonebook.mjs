@@ -1,4 +1,5 @@
-// Paged phonebook for Cisco 7941-style and Polycom VVX 201 phones, built from a public Google Sheet.
+// Phonebook for Cisco 7941-style, Polycom VVX 201 and Fanvil X303 phones, built from a public
+// Google Sheet.
 //
 // One file, no dependencies, two ways to run it:
 //   Static files:      node phonebook.mjs --base-url http://host/phonebook/ --out ./public
@@ -23,6 +24,7 @@ const PAGE_FILE = /^directory-\d+\.xml$/;
 const POLYCOM_FILE = /^polycom-\d+\.html$/;
 const POLYCOM_DIRECTORY_FILE = '000000000000-directory.xml';
 const POLYCOM_MAX_NAME_BYTES = 40;
+const FANVIL_DIRECTORY_FILE = 'fanvil-directory.xml';
 
 function parseCsv(text) {
   const rows = [];
@@ -254,6 +256,23 @@ export function renderPolycomDirectory(entries) {
   ].join('\n');
 }
 
+// The remote phonebook a Fanvil phone downloads whole from its Server URL. Fanvil's remote phonebook
+// guide allows Fanvil in place of Cisco in the root name, but IPPhoneDirectory must stay. The phone
+// searches the list itself, so there are no pages or softkeys, and the guide sets no name limit.
+export function renderFanvilDirectory(entries) {
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<FanvilIPPhoneDirectory>',
+    `<Title>${escapeXml(TITLE)}</Title>`,
+    ...entries.map(
+      (entry) =>
+        `<DirectoryEntry><Name>${escapeXml(fullName(entry))}</Name><Telephone>${escapeXml(entry.number)}</Telephone></DirectoryEntry>`,
+    ),
+    '</FanvilIPPhoneDirectory>',
+    '',
+  ].join('\n');
+}
+
 async function fetchSheet(sheetUrl, fetchImpl) {
   const response = await fetchImpl(sheetUrl, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
   if (!response.ok) throw new Error(`Sheet download failed: HTTP ${response.status}`);
@@ -280,6 +299,7 @@ export async function generateFiles({
     ...pages.map(({ file, xml }) => ({ file, content: xml })),
     ...buildPolycomPages(entries, { baseUrl, pageSize }).map(({ file, html }) => ({ file, content: html })),
     { file: POLYCOM_DIRECTORY_FILE, content: renderPolycomDirectory(entries) },
+    { file: FANVIL_DIRECTORY_FILE, content: renderFanvilDirectory(entries) },
   ];
 
   await mkdir(out, { recursive: true });
@@ -409,10 +429,14 @@ export default {
     const file = url.pathname.slice(1);
     if (file === MENU_FILE) return xmlResponse(renderMenu(`${url.origin}/`));
 
-    // A phone stores this file as its contacts, so a failure must not look like a directory.
-    if (file === POLYCOM_DIRECTORY_FILE) {
+    // A phone stores these files as its contacts, so a failure must not look like a directory.
+    const renderDirectory = new Map([
+      [POLYCOM_DIRECTORY_FILE, renderPolycomDirectory],
+      [FANVIL_DIRECTORY_FILE, renderFanvilDirectory],
+    ]).get(file);
+    if (renderDirectory) {
       try {
-        return xmlResponse(renderPolycomDirectory(await loadEntries(request, env)));
+        return xmlResponse(renderDirectory(await loadEntries(request, env)));
       } catch (error) {
         console.error(error);
         return new Response('Phonebook unavailable', { status: 503 });

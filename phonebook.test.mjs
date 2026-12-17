@@ -9,6 +9,7 @@ import worker, {
   buildPolycomPages,
   generateFiles,
   parseEntries,
+  renderFanvilDirectory,
   renderMenu,
   renderPolycomDirectory,
 } from './phonebook.mjs';
@@ -281,6 +282,44 @@ test('Polycom directory names are escaped after they are cut', () => {
   assert.match(xml, new RegExp(`<ln>${'a'.repeat(39)}&amp;</ln>`));
 });
 
+// renderFanvilDirectory
+
+test('the Fanvil directory matches the format the phone expects', () => {
+  const xml = renderFanvilDirectory([
+    { number: '101', owner: 'TESTI4', details: 'Matti' },
+    { number: '600', owner: 'HamPY Testinumero', details: '' },
+  ]);
+  assert.equal(
+    xml,
+    [
+      '<?xml version="1.0" encoding="UTF-8"?>',
+      '<FanvilIPPhoneDirectory>',
+      '<Title>HamPY puhelinluettelo</Title>',
+      '<DirectoryEntry><Name>TESTI4 (Matti)</Name><Telephone>101</Telephone></DirectoryEntry>',
+      '<DirectoryEntry><Name>HamPY Testinumero</Name><Telephone>600</Telephone></DirectoryEntry>',
+      '</FanvilIPPhoneDirectory>',
+      '',
+    ].join('\n'),
+  );
+});
+
+test('the Fanvil directory lists every entry in one file, keeping leading zeros', () => {
+  const entries = [...parseEntries(sheet(171)), { number: '059', owner: 'HamPY', details: '' }];
+  const xml = renderFanvilDirectory(entries);
+  assert.equal(entriesIn(xml), 172);
+  assert.match(xml, /<Telephone>059<\/Telephone>/);
+});
+
+test('Fanvil directory names are not cut', () => {
+  const xml = renderFanvilDirectory([{ number: '1', owner: 'a'.repeat(50), details: '' }]);
+  assert.match(xml, new RegExp(`<Name>${'a'.repeat(50)}</Name>`));
+});
+
+test('Fanvil directory names escape all five XML special characters', () => {
+  const xml = renderFanvilDirectory([{ number: '1', owner: `<&>"'`, details: '' }]);
+  assert.match(xml, /<Name>&lt;&amp;&gt;&quot;&apos;<\/Name>/);
+});
+
 // generateFiles
 
 async function tempDir() {
@@ -297,6 +336,7 @@ test('generateFiles writes one file per page', async () => {
     'directory-1.xml',
     'directory-2.xml',
     'directory.xml',
+    'fanvil-directory.xml',
     'polycom-1.html',
     'polycom-2.html',
   ]);
@@ -317,6 +357,7 @@ test('generateFiles removes page files left over from a longer list', async () =
     '000000000000-directory.xml',
     'directory-1.xml',
     'directory.xml',
+    'fanvil-directory.xml',
     'polycom-1.html',
   ]);
 });
@@ -502,6 +543,26 @@ test('the Polycom directory is a 503 when the sheet fails, so no error screen re
   const response = await worker.fetch(get('/000000000000-directory.xml'), workerEnv({ fetchImpl }));
   assert.equal(response.status, 503);
   assert.doesNotMatch(await response.text(), /<directory>/);
+});
+
+test('the worker serves the whole Fanvil directory as UTF-8 XML', async () => {
+  const response = await worker.fetch(get('/fanvil-directory.xml'), workerEnv({ fetchImpl: fetchText(sheet(40)) }));
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('content-type'), 'text/xml; charset=UTF-8');
+  assert.equal(entriesIn(await response.text()), 40);
+});
+
+test('the Fanvil directory is a 503 when the sheet fails, so no error screen reaches the phone as contacts', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  const fetchImpl = async () => { throw new Error('offline'); };
+  const response = await worker.fetch(get('/fanvil-directory.xml'), workerEnv({ fetchImpl }));
+  assert.equal(response.status, 503);
+  assert.doesNotMatch(await response.text(), /DirectoryEntry/);
+});
+
+test('the worker returns 404 for inherited object names, which are not directories', async () => {
+  const response = await worker.fetch(get('/constructor'), workerEnv({ fetchImpl: fetchText(sheet(1)) }));
+  assert.equal(response.status, 404);
 });
 
 test('the worker honours PAGE_SIZE', async () => {

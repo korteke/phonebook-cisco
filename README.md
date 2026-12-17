@@ -1,6 +1,7 @@
-# HamPY phonebook for Cisco and Polycom IP phones
+# HamPY phonebook for Cisco, Polycom and Fanvil IP phones
 
-Turns the HamPY Google Sheet into paged phonebooks for Cisco 7941-style phones and the Polycom VVX 201.
+Turns the HamPY Google Sheet into phonebooks for Cisco 7941-style phones, the Polycom VVX 201 and the
+Fanvil X303.
 It is one file with no dependencies and no database, in JavaScript (`phonebook.mjs`) or Python
 (`phonebook.py`). The sheet must stay publicly readable.
 
@@ -10,6 +11,9 @@ It is one file with no dependencies and no database, in JavaScript (`phonebook.m
 Polycom phones get `000000000000-directory.xml`, a contact directory they download from their
 provisioning server. The browser pages `polycom-1.html`, `polycom-2.html` and so on are a second way
 to reach the list: selecting an entry dials it, and Next and Previous are links above and below it.
+
+Fanvil phones get `fanvil-directory.xml`, a remote phonebook with every entry in one file. The phone
+downloads it and searches it itself, so it has no pages.
 
 ## Set up a phone
 
@@ -33,6 +37,10 @@ five minutes before the phone leaves the browser, instead of the default 40 seco
   <mb mb.main.home="http://<address>/polycom-1.html" mb.main.reloadPage="1" mb.main.idleTimeout="300"/>
 </polycomConfig>
 ```
+
+Fanvil, in the phone's web page under Phonebook > Cloud phonebook (Remote Phonebook Settings on older
+firmware): give the phonebook a name and set the Server URL to `http://<address>/fanvil-directory.xml`.
+Leave the user name and password empty.
 
 ## Run as static files
 
@@ -70,6 +78,12 @@ be read, it serves the last cached copy, or a short error screen if it has none.
 From Poly's and 8x8's published tables, a VVX 201 directory file holds 99 contacts. The file lists
 every entry anyway, and they don't say what the phone does with the rest. The browser pages have no
 such limit. Names are cut to 40 bytes, the limit in Poly's admin guide.
+
+Fanvil's remote phonebook guide sets no limit on entries or name length, so the Fanvil file lists
+every entry with its full name. The root element is `FanvilIPPhoneDirectory`, which the guide allows
+in place of `CiscoIPPhoneDirectory`. A 2018 Fanvil XML guide says the phone drops XML files over
+8 KB, and the HamPY list is about 17 KB in this format. That guide may only cover XML apps on older
+models, so check that the X303 shows the whole list.
 
 From Cisco's `CiscoIPPhone.xsd`, which the 7941 parser enforces:
 
