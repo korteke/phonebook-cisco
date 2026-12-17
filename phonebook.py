@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-# Paged phonebook for Cisco 7941-style and Polycom VVX 201 phones, built from a public Google Sheet.
+# Phonebook for Cisco 7941-style, Polycom VVX 201 and Fanvil X303 phones, built from a public
+# Google Sheet.
 #
 # The Python version of phonebook.mjs's static files mode, for servers without Node.js. It writes
 # byte-identical files. One file, standard library only:
@@ -27,6 +28,7 @@ PAGE_FILE = re.compile(r'directory-[0-9]+\.xml')
 POLYCOM_FILE = re.compile(r'polycom-[0-9]+\.html')
 POLYCOM_DIRECTORY_FILE = '000000000000-directory.xml'
 POLYCOM_MAX_NAME_BYTES = 40
+FANVIL_DIRECTORY_FILE = 'fanvil-directory.xml'
 
 # JavaScript's whitespace. Python's own also includes a few control characters, which would change names.
 WHITESPACE = '\t\n\v\f\r                  　﻿'
@@ -268,6 +270,25 @@ def render_polycom_directory(entries):
     return '\n'.join(lines)
 
 
+# The remote phonebook a Fanvil phone downloads whole from its Server URL. Fanvil's remote phonebook
+# guide allows Fanvil in place of Cisco in the root name, but IPPhoneDirectory must stay. The phone
+# searches the list itself, so there are no pages or softkeys, and the guide sets no name limit.
+def render_fanvil_directory(entries):
+    lines = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<FanvilIPPhoneDirectory>',
+        '<Title>{}</Title>'.format(escape_xml(TITLE)),
+    ]
+    lines += [
+        '<DirectoryEntry><Name>{}</Name><Telephone>{}</Telephone></DirectoryEntry>'.format(
+            escape_xml(full_name(entry)), escape_xml(entry['number'])
+        )
+        for entry in entries
+    ]
+    lines += ['</FanvilIPPhoneDirectory>', '']
+    return '\n'.join(lines)
+
+
 def fetch_sheet(url):
     try:
         with urllib.request.urlopen(url, timeout=FETCH_TIMEOUT_SECONDS) as response:
@@ -286,6 +307,7 @@ def generate_files(base_url, out, page_size=MAX_PAGE_SIZE, sheet_url=SHEET_URL, 
     files += pages
     files += build_polycom_pages(entries, base_url, page_size)
     files.append({'file': POLYCOM_DIRECTORY_FILE, 'content': render_polycom_directory(entries)})
+    files.append({'file': FANVIL_DIRECTORY_FILE, 'content': render_fanvil_directory(entries)})
 
     os.makedirs(out, exist_ok=True)
     for item in files:

@@ -227,6 +227,35 @@ class PolycomTest(unittest.TestCase):
         self.assertIn('<ln>' + 'ä' * 20 + '</ln>', xml)
 
 
+class FanvilTest(unittest.TestCase):
+    def test_directory_matches_the_format_the_phone_expects(self):
+        xml = phonebook.render_fanvil_directory([
+            {'number': '101', 'owner': 'TESTI4', 'details': 'Matti'},
+            {'number': '600', 'owner': 'HamPY Testinumero', 'details': ''},
+        ])
+        self.assertEqual(xml, '\n'.join([
+            '<?xml version="1.0" encoding="UTF-8"?>',
+            '<FanvilIPPhoneDirectory>',
+            '<Title>HamPY puhelinluettelo</Title>',
+            '<DirectoryEntry><Name>TESTI4 (Matti)</Name><Telephone>101</Telephone></DirectoryEntry>',
+            '<DirectoryEntry><Name>HamPY Testinumero</Name><Telephone>600</Telephone></DirectoryEntry>',
+            '</FanvilIPPhoneDirectory>',
+            '',
+        ]))
+
+    def test_directory_lists_every_entry_in_one_file(self):
+        xml = phonebook.render_fanvil_directory(phonebook.parse_entries(sheet(171)))
+        self.assertEqual(len(re.findall('<DirectoryEntry>', xml)), 171)
+
+    def test_names_are_not_cut(self):
+        xml = phonebook.render_fanvil_directory([{'number': '1', 'owner': 'a' * 50, 'details': ''}])
+        self.assertIn('<Name>' + 'a' * 50 + '</Name>', xml)
+
+    def test_special_characters_are_escaped(self):
+        xml = phonebook.render_fanvil_directory([{'number': '1', 'owner': '<&>"\'', 'details': ''}])
+        self.assertIn('<Name>&lt;&amp;&gt;&quot;&apos;</Name>', xml)
+
+
 class GenerateFilesTest(TempDirTest):
     def test_writes_one_file_per_page(self):
         out = self.temp_dir()
@@ -236,6 +265,7 @@ class GenerateFilesTest(TempDirTest):
             'directory-1.xml',
             'directory-2.xml',
             'directory.xml',
+            'fanvil-directory.xml',
             'polycom-1.html',
             'polycom-2.html',
         ])
@@ -254,6 +284,7 @@ class GenerateFilesTest(TempDirTest):
             '000000000000-directory.xml',
             'directory-1.xml',
             'directory.xml',
+            'fanvil-directory.xml',
             'polycom-1.html',
         ])
 
